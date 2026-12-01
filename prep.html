@@ -168,7 +168,7 @@ const SYSTEM=`あなたは、中小企業の人事評価面談を準備する評
 1. 面談の流れ：所要時間の目安つきで、5〜7ステップ。
 2. 質問案：3〜5個。各質問に「ねらい」を一言添える。
 3. 切り出しの一言：面談タイプに合う冒頭の一言を、トーン違いで2つ。
-4. 評価と自己評価のズレ：差が2以上の項目を中心に、ズレの内容と、確認すべきことを項目ごとに書く。差が1の項目は、気になる場合のみ短く触れる。評価が未入力の項目は、項目名を並べて1〜2文でまとめ、1つずつは書かない。全体の長さは2,500字以内を目安にして、最後まで書き切る。
+4. 評価と自己評価のズレ：差が2以上の項目を中心に、ズレの内容と、確認すべきことを項目ごとに書く。差が1の項目は、気になる場合のみ短く触れる。評価が未入力の項目は、項目名を並べて1〜2文でまとめ、1つずつは書かない。全体の長さは1,800字以内にする。各ステップと各質問は1〜2文で書き、最後の見出しまで必ず書き切る。ズレの項では目標欄には触れない。
 
 【面談タイプ別の重点】
 ・期初面談：前半期の振り返り（できたこと・できなかったこと・その理由）と、今半期の目標の確認。目標が具体的か（いつまでに・何を・どの状態になれば達成か）、前半期の持ち越しは何か。
@@ -188,7 +188,8 @@ $("go").addEventListener("click",async()=>{
     const res=await fetch(url,{method:"POST",body:JSON.stringify({pass:pass,system:SYSTEM,user:buildUser(),max_tokens:3500})});
     const data=await res.json();
     if(data.error)throw new Error(data.error);
-    $("out").textContent=data.text;$("outSec").style.display="block";$("msg").textContent="";
+    $("out").textContent=data.text;$("outSec").style.display="block";
+    $("msg").innerHTML=data.truncated?'<span style="color:var(--warn)">⚠ 長さの上限で、途中で切れています。もう一度押すと、別の文章が出ます。</span>':"";
     $("outSec").scrollIntoView({behavior:"smooth"});
   }catch(err){
     $("msg").innerHTML='<span style="color:var(--bad)">うまくいきませんでした：'+esc(err.message||err)+'</span>';
