@@ -33,6 +33,8 @@
   #tr{max-height:150px;overflow:auto;white-space:pre-wrap;font-size:.9rem;color:var(--sub)}
   #hist{margin:6px 0 0;padding-left:1.2rem;font-size:.9rem;color:var(--sub)}
   kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px}
+  .meter{height:12px;background:var(--line);border-radius:6px;overflow:hidden;margin-bottom:4px}
+  #lvl{height:100%;width:0;background:var(--accent)}
 </style>
 </head>
 <body>
@@ -61,6 +63,9 @@
     <span id="time">経過 00:00</span>
     <span class="note" id="status"></span>
   </div>
+
+  <div class="meter"><div id="lvl"></div></div>
+  <div class="note" id="lvlTxt" style="margin-bottom:10px"></div>
 
   <button id="hintBtn">ヒントをもらう（スペースキーでも可）</button>
   <div id="hintBox" class="idle">ここにヒントが大きく出ます</div>
@@ -120,14 +125,42 @@ function startRec(){
 function startListen(){
   listening=true;$("mic").textContent="■ 聞き取りを停止";$("mic").classList.add("on");setStatus("聞き取り中");
   if(!startedAt){startedAt=Date.now();timer=setInterval(tick,1000);}
-  startRec();
+  startRec();startMeter();
 }
 function stopListen(){
   listening=false;$("mic").textContent="● 聞き取りを再開";$("mic").classList.remove("on");setStatus("停止中");
   if(rec){try{rec.onend=null;rec.stop();}catch(x){}}
+  stopMeter();
   if(interim){transcript+=interim+"\n";interim="";renderTr();}
 }
 $("mic").addEventListener("click",()=>{listening?stopListen():startListen();});
+
+// ---- 声のレベル表示（マイクが小さく拾っていないかを見る） ----
+let ms=null,ac=null,an=null,mbuf=null,mt=null,peak=-120,peakAt=0;
+async function startMeter(){
+  if(ms)return;
+  try{
+    ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    an=ac.createAnalyser();an.fftSize=2048;mbuf=new Float32Array(an.fftSize);
+    ac.createMediaStreamSource(ms).connect(an);
+    const label=(ms.getAudioTracks()[0]||{}).label||"";
+    setStatus("聞き取り中｜マイク："+label);
+    mt=setInterval(()=>{
+      an.getFloatTimeDomainData(mbuf);let s=0;for(let i=0;i<mbuf.length;i++)s+=mbuf[i]*mbuf[i];
+      const db=20*Math.log10(Math.sqrt(s/mbuf.length)||1e-6),now=Date.now();
+      if(db>peak||now-peakAt>3000){peak=db;peakAt=now;}
+      $("lvl").style.width=Math.max(0,Math.min(100,(db+80)/80*100))+"%";
+      $("lvlTxt").textContent="声のレベル（直近3秒の最大）："+peak.toFixed(0)+"dB　"+(peak<-45?"小さすぎます。マイクを近づけるか、入力音量を上げてください":peak<-35?"やや小さめです":"良好");
+    },100);
+  }catch(e){}
+}
+function stopMeter(){
+  clearInterval(mt);mt=null;
+  if(ms){ms.getTracks().forEach(t=>t.stop());ms=null;}
+  if(ac){try{ac.close();}catch(e){}ac=null;}
+  $("lvl").style.width="0";$("lvlTxt").textContent="";
+}
 
 function elapsedMin(){return startedAt?Math.floor((Date.now()-startedAt)/60000):0;}
 function tick(){
