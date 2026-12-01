@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マイクテスト（音声認識の比較）</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --text:#1f2933; --sub:#6b7280; --line:#e2e5ea;
+    --accent:#2563eb; --accent-text:#ffffff; --ok:#15803d; --warn:#b45309; --bad:#b91c1c;
+    --meter-bg:#e5e7eb; --ref-bg:#f1f5f9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#111418; --card:#1a1e24; --text:#e5e7eb; --sub:#9ca3af; --line:#2c323b;
+      --accent:#3b82f6; --accent-text:#ffffff; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+      --meter-bg:#2c323b; --ref-bg:#232932;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;line-height:1.7;}
+  main{max-width:880px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:1.4rem;margin:0 0 4px}
+  .lead{color:var(--sub);margin:0 0 20px;font-size:.92rem}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+  h2{font-size:1.05rem;margin:0 0 10px}
+  .note{font-size:.85rem;color:var(--sub)}
+  .warn{color:var(--warn)} .bad{color:var(--bad)} .ok{color:var(--ok)}
+  button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);
+    padding:8px 16px;border-radius:8px;cursor:pointer}
+  button.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .patterns label{display:block;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+  .patterns input{margin-right:8px}
+  .patterns .hint{display:block;font-size:.82rem;color:var(--sub);margin-left:24px}
+  .ref{background:var(--ref-bg);border-radius:10px;padding:14px 16px;font-size:1.15rem;line-height:1.9}
+  .meter{height:16px;background:var(--meter-bg);border-radius:8px;overflow:hidden;position:relative;margin:8px 0 4px}
+  .meter>div{height:100%;width:0;background:var(--accent);transition:width .05s linear}
+  .meter .floor{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);left:0}
+  .phase{font-size:1.05rem;font-weight:bold;margin:6px 0}
+  .transcript{min-height:90px;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;word-break:break-all}
+  .transcript .interim{color:var(--sub)}
+  input[type=text]{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+  .tablewrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:.88rem;min-width:640px}
+  th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+  th{color:var(--sub);font-weight:normal;white-space:nowrap}
+  td.num{text-align:right;white-space:nowrap}
+  ol,ul{margin:6px 0 0;padding-left:1.3rem}
+  details summary{cursor:pointer}
+  #fatal{display:none;border-color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <h1>マイクテスト（音声認識の比較）</h1>
+  <p class="lead">同じ文章を3つの条件で読み上げて、音量・雑音・認識の一致率を比べます。PCのChromeで使ってください。</p>
+
+  <section id="fatal"><strong class="bad">このブラウザでは音声認識が使えません。</strong> PCのChromeで開いてください。</section>
+
+  <section>
+    <h2>準備</h2>
+    <ol>
+      <li>比べたい条件のマイクを、<b>OSの既定の入力デバイス</b>に設定する（Windows：設定 → システム → サウンド → 入力）。</li>
+      <li>Chromeのマイク設定も同じデバイスにする（アドレスバー左のアイコン → サイトの設定 → マイク。または <code>chrome://settings/content/microphone</code>）。</li>
+      <li>下で条件を選び、「測定開始」を押す。</li>
+    </ol>
+    <p class="note">音声認識（Web Speech API）は、このページ側ではマイクを指定できず、Chromeの既定のマイクを使います。そのため条件ごとに既定を切り替えます。測定中に表示される「使用中のマイク」で、切り替わっているか確認できます。</p>
+  </section>
+
+  <section>
+    <h2>1. 条件を選ぶ</h2>
+    <div class="patterns" id="patterns"></div>
+    <div style="margin-top:8px">
+      <label class="note" for="memo">備考（任意：エアコンの有無、話す人との距離など）</label>
+      <input type="text" id="memo" placeholder="例：エアコンあり／机から約60cm">
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 読み上げる文章</h2>
+    <div class="ref" id="ref"></div>
+    <p class="note">測定開始後、最初の3秒は静かにして雑音を測ります。その後に、いつもの面談の話し方・声の大きさで、上の文章を読んでください。読み終わったら「停止」を押します。</p>
+  </section>
+
+  <section>
+    <h2>3. 測定</h2>
+    <div class="row">
+      <button class="primary" id="startBtn">測定開始</button>
+      <button id="stopBtn" disabled>停止</button>
+    </div>
+    <div class="phase" id="phase">待機中</div>
+    <div class="note" id="device">使用中のマイク：（未取得）</div>
+    <div class="meter"><div id="bar"></div><span class="floor" id="floor" style="display:none"></span></div>
+    <div class="note"><span id="dbNow">-- dB</span>　（オレンジの線＝雑音の基準）</div>
+    <h2 style="margin-top:14px">認識結果（リアルタイム）</h2>
+    <div class="transcript" id="transcript"></div>
+    <div class="note" id="status"></div>
+  </section>
+
+  <section>
+    <h2>4. 比較結果</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>条件</th><th>使用マイク</th><th>雑音</th><th>声</th><th>S/N</th><th>ピーク</th><th>一致率</th><th>再開</th><th>備考</th></tr>
+        </thead>
+        <tbody id="results"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="copyBtn">結果をテキストでコピー</button>
+      <button id="resetBtn">結果をリセット</button>
+    </div>
+    <p class="note" id="copyMsg"></p>
+    <details style="margin-top:8px">
+      <summary class="note">見方の目安</summary>
+      <ul class="note">
+        <li>雑音・声・ピークは dBFS（0が最大で、数字が小さいほど小さい音）。</li>
+        <li>S/N＝声と雑音の差。大きいほど聞き取りやすい（目安：30dB以上は良好、20dB未満は厳しい）。</li>
+        <li>声の目安は -30〜-12dB。-40dBより小さいと小声すぎ、ピークが -1dB付近なら音割れの可能性。</li>
+        <li>一致率は読み上げ文との文字単位の比較です。漢字とひらがなの表記ゆれでも下がるため、参考値として使い、実際の認識結果の文章も見て判断してください。</li>
+        <li>1回では偶然の差も出ます。できれば各条件2回ずつ試してください（結果は条件ごとに最新の1回が表に残ります）。</li>
+      </ul>
+    </details>
+  </section>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  const REF_TEXT = "今期の目標は、新商品の見積もり対応を着実に増やすことでした。進捗は順調ですが、来月の納品スケジュールの調整が課題だと感じています。期限を守れるように、優先順位を整理して進めていきます。";
+
+  const PATTERNS = [
+    {id:"builtin", name:"① PC内蔵マイク", hint:"PCの前にふだん通り座って話す"},
+    {id:"desk",    name:"② ピンマイク（卓上）", hint:"机の上に置く。実際の面談・会議の位置に置く"},
+    {id:"chest",   name:"③ ピンマイク（胸元）", hint:"襟や胸元にクリップで留める"}
+  ];
+
+  const NOISE_SEC = 3;
+  const STORE_KEY = "micTestResults.v1";
+
+  const $ = id => document.getElementById(id);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  let results = {};
+  try { results = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch(e){ results = {}; }
+
+  // ---------- UI 初期化 ----------
+  $("ref").textContent = REF_TEXT;
+  const pwrap = $("patterns");
+  PATTERNS.forEach((p,i)=>{
+    const l = document.createElement("label");
+    const r = document.createElement("input");
+    r.type="radio"; r.name="pattern"; r.value=p.id; if(i===0) r.checked=true;
+    l.appendChild(r);
+    l.appendChild(document.createTextNode(p.name));
+    const h = document.createElement("span"); h.className="hint"; h.textContent=p.hint;
+    l.appendChild(h);
+    pwrap.appendChild(l);
+  });
+  if(!SR){ $("fatal").style.display="block"; $("startBtn").disabled=true; }
+
+  // ---------- 状態 ----------
+  let running = false;
+  let phase = "idle"; // idle | noise | speak
+  let stream=null, audioCtx=null, analyser=null, buf=null, timer=null;
+  let rec=null;
+  let finalText="", interimText="", restarts=0, lastError="";
+  let noiseVals=[], speechVals=[], peakDb=-120, clipCount=0;
+  let phaseStart=0, noiseFloor=null;
+  let currentPattern=null, deviceLabel="";
+
+  function selectedPattern(){
+    const v = document.querySelector('input[name="pattern"]:checked').value;
+    return PATTERNS.find(p=>p.id===v);
+  }
+
+  function toDb(x){ return x>0 ? 20*Math.log10(x) : -120; }
+  function median(a){ if(!a.length) return null; const s=[...a].sort((x,y)=>x-y); const m=Math.floor(s.length/2); return s.length%2?s[m]:(s[m-1]+s[m])/2; }
+  function mean(a){ return a.length ? a.reduce((x,y)=>x+y,0)/a.length : null; }
+  function fmt(v,d=1){ return (v===null||v===undefined||isNaN(v)) ? "—" : v.toFixed(d); }
+
+  // ---------- 測定開始 ----------
+  async function start(){
+    if(running) return;
+    currentPattern = selectedPattern();
+    finalText=""; interimText=""; restarts=0; lastError="";
+    noiseVals=[]; speechVals=[]; peakDb=-120; clipCount=0; noiseFloor=null;
+    renderTranscript();
+    $("status").textContent="";
+    $("floor").style.display="none";
+
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+      });
+    }catch(e){
+      $("status").innerHTML='<span class="bad">マイクを使えませんでした（'+(e.name||"error")+'）。ブラウザのマイク許可を確認してください。</span>';
+      return;
+    }
+    const track = stream.getAudioTracks()[0];
+    deviceLabel = (track && track.label) ? track.label : "（不明）";
+    $("device").textContent = "使用中のマイク：" + deviceLabel;
+
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    buf = new Float32Array(analyser.fftSize);
+    src.connect(analyser);
+
+    running = true;
+    phase = "noise";
+    phaseStart = performance.now();
+    $("startBtn").disabled = true;
+    $("stopBtn").disabled = false;
+    document.querySelectorAll('input[name="pattern"]').forEach(r=>r.disabled=true);
+    timer = setInterval(tick, 50);
+  }
+
+  function tick(){
+    if(!running) return;
+    analyser.getFloatTimeDomainData(buf);
+    let sum=0, clip=0;
+    for(let i=0;i<buf.length;i++){ const v=buf[i]; sum+=v*v; if(Math.abs(v)>=0.99) clip++; }
+    const rms = Math.sqrt(sum/buf.length);
+    const db = toDb(rms);
+    $("bar").style.width = Math.max(0, Math.min(100, (db+80)/80*100)) + "%";
+    $("dbNow").textContent = fmt(db,0) + " dB";
+
+    const elapsed = (performance.now()-phaseStart)/1000;
+    if(phase==="noise"){
+      noiseVals.push(db);
+      const remain = Math.max(0, NOISE_SEC - elapsed);
+      $("phase").textContent = "静かにしてください…（雑音を測定中 あと " + remain.toFixed(1) + " 秒）";
+      if(elapsed >= NOISE_SEC){
+        noiseFloor = median(noiseVals);
+        $("floor").style.left = Math.max(0, Math.min(100, (noiseFloor+80)/80*100)) + "%";
+        $("floor").style.display = "block";
+        phase = "speak";
+        phaseStart = performance.now();
+        startRec();
+      }
+    } else if(phase==="speak"){
+      $("phase").textContent = "読み上げてください（読み終わったら「停止」）　経過 " + elapsed.toFixed(0) + " 秒";
+      if(db > noiseFloor + 10 && db > -60) speechVals.push(db);
+      if(db > peakDb) peakDb = db;
+      clipCount += clip;
+    }
+  }
+
+  // ---------- 音声認識 ----------
+  function startRec(){
+    rec = new SR();
+    rec.lang = "ja-JP";
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = e => {
+      let interim="";
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r = e.results[i];
+        if(r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      interimText = interim;
+      renderTranscript();
+    };
+    rec.onerror = e => {
+      if(e.error==="not-allowed" || e.error==="service-not-allowed"){
+        lastError = "音声認識の許可がありません";
+        $("status").innerHTML = '<span class="bad">音声認識が許可されていません。ブラウザの設定を確認してください。</span>';
+        stop();
+      } else if(e.error==="no-speech"){
+        // 無音：onendで自動再開
+      } else {
+        lastError = e.error;
+        $("status").innerHTML = '<span class="warn">認識エラー：'+e.error+'</span>';
+      }
+    };
+    rec.onend = () => {
+      if(running && phase==="speak"){
+        restarts++;
+        try{ rec.start(); }catch(err){}
+      }
+    };
+    try{ rec.start(); }catch(err){ $("status").textContent="認識を開始できませんでした"; }
+  }
+
+  function renderTranscript(){
+    const t = $("transcript");
+    t.textContent = "";
+    t.appendChild(document.createTextNode(finalText));
+    const s = document.createElement("span"); s.className="interim"; s.textContent = interimText;
+    t.appendChild(s);
+  }
+
+  // ---------- 停止・集計 ----------
+  function stop(){
+    if(!running) return;
+    const wasSpeak = (phase==="speak");
+    running = false;
+    clearInterval(timer);
+    if(rec){ try{ rec.onend=null; rec.stop(); }catch(e){} }
+    if(stream){ stream.getTracks().forEach(t=>t.stop()); }
+    if(audioCtx){ try{ audioCtx.close(); }catch(e){} }
+
+    if(interimText){ finalText += interimText; interimText=""; renderTranscript(); }
+
+    $("startBtn").disabled=false;
+    $("stopBtn").disabled=true;
+    document.querySelectorAll('input[name="pattern"]').forEach(r=>r.disabled=false);
+    $("bar").style.width="0";
+    $("dbNow").textContent="-- dB";
+    phase="idle";
+
+    if(!wasSpeak){
+      $("phase").textContent = "雑音の測定中に停止したため、記録しませんでした";
+      return;
+    }
+
+    const speech = mean(speechVals);
+    const snr = (speech!==null && noiseFloor!==null) ? speech - noiseFloor : null;
+    const acc = accuracy(REF_TEXT, finalText);
+    const rec1 = {
+      id: currentPattern.id,
+      name: currentPattern.name,
+      device: deviceLabel,
+      noise: noiseFloor,
+      speech: speech,
+      snr: snr,
+      peak: peakDb > -120 ? peakDb : null,
+      clipped: clipCount > 0,
+      acc: acc,
+      restarts: restarts,
+      memo: $("memo").value.trim(),
+      transcript: finalText,
+      at: new Date().toLocaleString("ja-JP")
+    };
+    results[currentPattern.id] = rec1;
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify(results)); }catch(e){}
+
+    $("phase").textContent = "完了：" + currentPattern.name + " を記録しました";
+    const msgs=[];
+    if(speech===null) msgs.push("声がほとんど検出できませんでした。マイクの位置や既定デバイスを確認してください。");
+    if(!finalText) msgs.push("認識結果が空でした。");
+    $("status").innerHTML = msgs.map(m=>'<span class="warn">'+m+'</span>').join("<br>");
+    renderResults();
+  }
+
+  // 文字単位の一致率（1 - 編集距離 / 正解の文字数）
+  function normalize(s){
+    return (s||"").replace(/[\s、。，．,.！？!?「」『』（）()・]/g,"");
+  }
+  function levenshtein(a,b){
+    const m=a.length, n=b.length;
+    if(!m) return n; if(!n) return m;
+    let prev=new Array(n+1), cur=new Array(n+1);
+    for(let j=0;j<=n;j++) prev[j]=j;
+    for(let i=1;i<=m;i++){
+      cur[0]=i;
+      for(let j=1;j<=n;j++){
+        const c = a[i-1]===b[j-1] ? 0 : 1;
+        cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+c);
+      }
+      [prev,cur]=[cur,prev];
+    }
+    return prev[n];
+  }
+  function accuracy(ref, hyp){
+    const a=normalize(ref), b=normalize(hyp);
+    if(!a.length) return null;
+    const d = levenshtein(a,b);
+    return Math.max(0, 1 - d/a.length) * 100;
+  }
+
+  // ---------- 結果表示 ----------
+  function renderResults(){
+    const tb = $("results");
+    tb.textContent = "";
+    const accs = PATTERNS.map(p=>results[p.id]).filter(Boolean).map(r=>r.acc).filter(v=>v!==null);
+    const bestAcc = accs.length>1 ? Math.max(...accs) : null;
+    const devs = {};
+    PATTERNS.forEach(p=>{
+      const r = results[p.id];
+      const tr = document.createElement("tr");
+      if(!r){
+        const td = document.createElement("td");
+        td.textContent = p.name;
+        tr.appendChild(td);
+        const td2 = document.createElement("td");
+        td2.colSpan = 8; td2.className="note"; td2.textContent="未測定";
+        tr.appendChild(td2);
+        tb.appendChild(tr);
+        return;
+      }
+      const cells = [
+        [r.name, ""],
+        [r.device, ""],
+        [fmt(r.noise,0)+" dB", "num"],
+        [fmt(r.speech,0)+" dB", "num"],
+        [fmt(r.snr,0)+" dB", "num"],
+        [fmt(r.peak,0)+" dB"+(r.clipped?" ⚠音割れ":""), "num"],
+        [fmt(r.acc,0)+" %"+((bestAcc!==null && r.acc===bestAcc)?" ★":""), "num"],
+        [String(r.restarts), "num"],
+        [r.memo||"", ""]
+      ];
+      cells.forEach(([txt,cls],i)=>{
+        const td = document.createElement("td");
+        td.textContent = txt;
+        if(cls) td.className = cls;
+        if(i===4 && r.snr!==null) td.className += r.snr>=30 ? " ok" : (r.snr<20 ? " bad" : " warn");
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+      (devs[r.device] = devs[r.device] || []).push(r.name);
+    });
+
+    // 同じデバイスで複数条件を測っていたら注意
+    const dup = Object.entries(devs).filter(([k,v])=>v.length>1);
+    let warn = $("dupWarn");
+    if(!warn){ warn=document.createElement("p"); warn.id="dupWarn"; warn.className="note warn"; $("copyMsg").before(warn); }
+    warn.textContent = dup.length
+      ? "注意：" + dup.map(([k,v])=>v.join("と")+"が同じマイク（"+k+"）").join("、") + "で測定されています。既定の入力デバイスを切り替えられているか確認してください。"
+      : "";
+  }
+
+  // ---------- コピー・リセット ----------
+  function copyResults(){
+    const lines = ["【マイクテスト結果】 " + new Date().toLocaleString("ja-JP")];
+    PATTERNS.forEach(p=>{
+      const r = results[p.id];
+      if(!r){ lines.push(p.name + "：未測定"); return; }
+      lines.push(
+        r.name + "｜マイク:" + r.device +
+        "｜雑音:" + fmt(r.noise,0) + "dB｜声:" + fmt(r.speech,0) + "dB｜S/N:" + fmt(r.snr,0) + "dB" +
+        "｜ピーク:" + fmt(r.peak,0) + "dB" + (r.clipped?"(音割れ)":"") +
+        "｜一致率:" + fmt(r.acc,0) + "%｜再開:" + r.restarts + "回" +
+        (r.memo ? "｜備考:" + r.memo : "")
+      );
+      lines.push("　認識結果：" + r.transcript);
+    });
+    const text = lines.join("\n");
+    const done = ok => { $("copyMsg").textContent = ok ? "コピーしました。チャットに貼って見せてもらえれば、一緒に判断できます。" : "コピーできませんでした。手動で選択してコピーしてください。"; };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(()=>done(true), ()=>done(false));
+    } else { done(false); }
+  }
+  function resetResults(){
+    if(!confirm("保存済みの結果をすべて消します。よろしいですか？")) return;
+    results = {};
+    try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+    renderResults();
+    $("copyMsg").textContent = "";
+  }
+
+  $("startBtn").addEventListener("click", start);
+  $("stopBtn").addEventListener("click", stop);
+  $("copyBtn").addEventListener("click", copyResults);
+  $("resetBtn").addEventListener("click", resetResults);
+  renderResults();
+})();
+</script>
+</body>
+</html>
